@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workforce Data Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0f1a;
+    --surface: #111827;
+    --surface2: #1a2236;
+    --border: #1f2d45;
+    --accent: #00d4aa;
+    --accent2: #ff6b35;
+    --accent3: #6c63ff;
+    --text: #e8edf5;
+    --text-muted: #6b7c99;
+    --text-dim: #3d4f6a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid noise texture */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.25;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1300px;
+    margin: 0 auto;
+    padding: 40px 24px;
+  }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 48px;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .header-left h1 {
+    font-size: clamp(1.8rem, 4vw, 2.8rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .header-left p {
+    margin-top: 8px;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.05em;
+  }
+
+  /* UPLOAD ZONE */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 40px;
+  }
+
+  .upload-zone::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, rgba(0,212,170,0.05) 0%, transparent 70%);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: var(--surface2);
+  }
+
+  .upload-zone:hover::after, .upload-zone.drag-over::after {
+    opacity: 1;
+  }
+
+  .upload-icon {
+    font-size: 3rem;
+    margin-bottom: 16px;
+    display: block;
+    filter: grayscale(0.4);
+  }
+
+  .upload-zone h3 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+    color: var(--text);
+  }
+
+  .upload-zone p {
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+  }
+
+  #file-input { display: none; }
+
+  .upload-btn {
+    display: inline-block;
+    margin-top: 16px;
+    padding: 10px 24px;
+    background: var(--accent);
+    color: #000;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+  }
+
+  .upload-btn:hover { background: #00f0c0; transform: translateY(-1px); }
+
+  /* STATS BAR */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+    opacity: 0;
+    transform: translateY(12px);
+    transition: all 0.4s ease;
+  }
+
+  .stats-bar.visible { opacity: 1; transform: translateY(0); }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .stat-card:nth-child(1)::before { background: var(--accent); }
+  .stat-card:nth-child(2)::before { background: var(--accent2); }
+  .stat-card:nth-child(3)::before { background: var(--accent3); }
+  .stat-card:nth-child(4)::before { background: #f7c948; }
+
+  .stat-label {
+    font-size: 0.7rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .stat-value {
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  .stat-card:nth-child(1) .stat-value { color: var(--accent); }
+  .stat-card:nth-child(2) .stat-value { color: var(--accent2); }
+  .stat-card:nth-child(3) .stat-value { color: var(--accent3); }
+  .stat-card:nth-child(4) .stat-value { color: #f7c948; }
+
+  /* CONTROLS */
+  .controls {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+    align-items: center;
+    opacity: 0;
+    transition: opacity 0.4s ease 0.1s;
+  }
+
+  .controls.visible { opacity: 1; }
+
+  .search-box {
+    flex: 1;
+    min-width: 200px;
+    position: relative;
+  }
+
+  .search-box input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 16px 10px 40px;
+    border-radius: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.85rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .search-box input:focus { border-color: var(--accent); }
+
+  .search-box::before {
+    content: '⌕';
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    font-size: 1.1rem;
+    pointer-events: none;
+  }
+
+  select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.85rem;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.2s;
+  }
+
+  select:focus { border-color: var(--accent); }
+
+  /* TABLE */
+  .table-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(16px);
+    transition: all 0.4s ease 0.15s;
+  }
+
+  .table-wrapper.visible { opacity: 1; transform: translateY(0); }
+
+  .table-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .table-title {
+    font-size: 0.75rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .row-count {
+    font-size: 0.75rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--accent);
+  }
+
+  .table-scroll { overflow-x: auto; overflow-y: auto; max-height: 280px; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  thead th {
+    background: var(--surface2);
+    padding: 10px 16px;
+    position: sticky; top: 0; z-index: 2;
+    text-align: left;
+    font-size: 0.7rem;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: color 0.2s;
+  }
+
+  thead th:hover { color: var(--accent); }
+
+  thead th.sorted { color: var(--accent); }
+
+  thead th .sort-arrow {
+    display: inline-block;
+    margin-left: 4px;
+    opacity: 0.5;
+    font-size: 0.65rem;
+  }
+
+  thead th.sorted .sort-arrow { opacity: 1; }
+
+  tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+
+  tbody tr:last-child { border-bottom: none; }
+
+  tbody tr:hover { background: var(--surface2); }
+
+  tbody td {
+    padding: 9px 16px;
+    font-size: 0.82rem;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  td.num {
+    font-family: 'DM Mono', monospace;
+    text-align: right;
+  }
+
+  td.skill-badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+
+  .badge-oracle  { background: rgba(247,201,72,0.12); color: #f7c948; border: 1px solid rgba(247,201,72,0.25); }
+  .badge-sap     { background: rgba(108,99,255,0.12); color: #6c63ff; border: 1px solid rgba(108,99,255,0.25); }
+  .badge-workday { background: rgba(0,212,170,0.12);  color: #00d4aa; border: 1px solid rgba(0,212,170,0.25); }
+  .badge-func    { background: rgba(255,107,53,0.12); color: #ff6b35; border: 1px solid rgba(255,107,53,0.25); }
+  .badge-other   { background: rgba(100,116,139,0.12); color: #94a3b8; border: 1px solid rgba(100,116,139,0.25); }
+
+  .demand-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: flex-end;
+  }
+
+  .demand-bar-track {
+    width: 60px;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .demand-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent3), var(--accent));
+    border-radius: 2px;
+    transition: width 0.5s ease;
+  }
+
+  /* EMPTY STATE */
+  .empty-state {
+    padding: 60px;
+    text-align: center;
+    color: var(--text-muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.85rem;
+  }
+
+  /* SHEET TABS */
+  .sheet-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+
+  .sheet-tabs.visible { opacity: 1; }
+
+  .sheet-tab {
+    padding: 6px 16px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-family: 'DM Mono', monospace;
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    transition: all 0.2s;
+  }
+
+  .sheet-tab:hover { border-color: var(--accent); color: var(--accent); }
+  .sheet-tab.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+
+  /* CHART */
+  .chart-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-top: 24px;
+    opacity: 0;
+    transform: translateY(16px);
+    transition: all 0.4s ease 0.2s;
+  }
+
+  .chart-wrapper.visible { opacity: 1; transform: translateY(0); }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .chart-title {
+    font-size: 0.75rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .chart-legend {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    font-family: 'DM Mono', monospace;
+    color: var(--text-muted);
+  }
+
+  .legend-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .chart-body {
+    padding: 24px 20px 20px;
+    position: relative;
+    height: 320px;
+  }
+
+  /* BG SUMMARY TABLE */
+  .bg-table-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-top: 24px;
+    opacity: 0;
+    transform: translateY(16px);
+    transition: all 0.4s ease 0.25s;
+  }
+
+  .bg-table-wrapper.visible { opacity: 1; transform: translateY(0); }
+
+  .bg-table-scroll { overflow-x: auto; }
+
+  .bg-table-wrapper table thead th {
+    position: static;
+    padding: 12px 20px;
+    font-size: 0.68rem;
+  }
+
+  .bg-table-wrapper table tbody td {
+    padding: 12px 20px;
+    font-size: 0.85rem;
+  }
+
+  .pct-bar-wrap {
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  .pct-bar-track {
+    width: 80px; height: 4px;
+    background: var(--border);
+    border-radius: 2px; overflow: hidden;
+  }
+
+  .pct-bar-fill-d {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent3), var(--accent));
+    border-radius: 2px;
+  }
+
+  .pct-bar-fill-hc {
+    height: 100%;
+    background: linear-gradient(90deg, #ff6b35, #f7c948);
+    border-radius: 2px;
+  }
+
+  .gap-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-family: 'DM Mono', monospace;
+    font-weight: 600;
+  }
+
+  .gap-pos { background: rgba(0,212,170,0.12); color: #00d4aa; }
+  .gap-neg { background: rgba(255,107,53,0.12); color: #ff6b35; }
+  @media (max-width: 600px) {
+    .container { padding: 20px 16px; }
+    header { margin-bottom: 28px; }
+    .stat-card { padding: 14px; }
+    .stat-value { font-size: 1.5rem; }
+    tbody td { padding: 10px 14px; }
+    .demand-bar-track { display: none; }
+    .chart-body { height: 220px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="header-left">
+      <h1>Workforce Dashboard</h1>
+      <p>// upload any .xlsx or .xls file to visualize</p>
+    </div>
+  </header>
+
+  <div class="upload-zone" id="upload-zone">
+    <span class="upload-icon">📊</span>
+    <h3>Drop your Excel file here</h3>
+    <p>Supports .xlsx and .xls formats</p>
+    <label class="upload-btn" for="file-input">Choose File</label>
+    <input type="file" id="file-input" accept=".xlsx,.xls">
+  </div>
+
+  <div class="stats-bar" id="stats-bar">
+    <div class="stat-card">
+      <div class="stat-label">Total Rows</div>
+      <div class="stat-value" id="stat-rows">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Skill Groups</div>
+      <div class="stat-value" id="stat-skills">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Demands</div>
+      <div class="stat-value" id="stat-demands">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total HC</div>
+      <div class="stat-value" id="stat-hc">—</div>
+    </div>
+  </div>
+
+  <div class="sheet-tabs" id="sheet-tabs"></div>
+
+  <div class="controls" id="controls">
+    <div class="search-box">
+      <input type="text" id="search" placeholder="Search across all columns...">
+    </div>
+    <select id="filter-col">
+      <option value="">All columns</option>
+    </select>
+  </div>
+
+  <div class="table-wrapper" id="table-wrapper">
+    <div class="table-header-row">
+      <span class="table-title" id="file-name">No file loaded</span>
+      <span class="row-count" id="row-count"></span>
+    </div>
+    <div class="table-scroll">
+      <div id="table-container">
+        <div class="empty-state">Upload an Excel file to get started →</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LINE CHART -->
+  <div class="chart-wrapper" id="chart-wrapper">
+    <div class="chart-header">
+      <span class="chart-title">// Demands &amp; HC by Period</span>
+      <div class="chart-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#00d4aa"></div>Demands</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ff6b35"></div>HC</div>
+      </div>
+    </div>
+    <div class="chart-body">
+      <canvas id="lineChart"></canvas>
+    </div>
+  </div>
+
+  <!-- BG SUMMARY TABLE -->
+  <div class="bg-table-wrapper" id="bg-table-wrapper">
+    <div class="table-header-row">
+      <span class="table-title">// Summary by Skill BG</span>
+      <span class="row-count" id="bg-row-count"></span>
+    </div>
+    <div class="bg-table-scroll">
+      <div id="bg-table-container"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let allSheets = {};
+  let currentSheet = '';
+  let currentData = [];
+  let headers = [];
+  let sortCol = -1;
+  let sortAsc = true;
+  let maxDemand = 1;
+  let lineChart = null;
+
+  const uploadZone = document.getElementById('upload-zone');
+  const fileInput = document.getElementById('file-input');
+  const tableContainer = document.getElementById('table-container');
+  const searchInput = document.getElementById('search');
+  const filterCol = document.getElementById('filter-col');
+  const sheetTabs = document.getElementById('sheet-tabs');
+  const statsBar = document.getElementById('stats-bar');
+  const controls = document.getElementById('controls');
+  const tableWrapper = document.getElementById('table-wrapper');
+
+  // Drag & drop
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('drag-over');
+    handleFile(e.dataTransfer.files[0]);
+  });
+  uploadZone.addEventListener('click', e => { if (e.target !== fileInput) fileInput.click(); });
+  fileInput.addEventListener('change', e => handleFile(e.target.files[0]));
+
+  function handleFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const wb = XLSX.read(e.target.result, { type: 'binary' });
+      allSheets = {};
+      wb.SheetNames.forEach(name => {
+        const ws = wb.Sheets[name];
+        const json = XLSX.utils.sheet_to_json(ws, { defval: '' });
+        allSheets[name] = json;
+      });
+      document.getElementById('file-name').textContent = file.name;
+      renderSheetTabs(wb.SheetNames);
+      loadSheet(wb.SheetNames[0]);
+      uploadZone.style.display = 'none';
+    };
+    reader.readAsBinaryString(file);
+  }
+
+  function renderSheetTabs(names) {
+    sheetTabs.innerHTML = '';
+    names.forEach(name => {
+      const tab = document.createElement('div');
+      tab.className = 'sheet-tab';
+      tab.textContent = name;
+      tab.onclick = () => loadSheet(name);
+      sheetTabs.appendChild(tab);
+    });
+    sheetTabs.classList.add('visible');
+  }
+
+  function loadSheet(name) {
+    currentSheet = name;
+    currentData = allSheets[name] || [];
+    headers = currentData.length ? Object.keys(currentData[0]) : [];
+    sortCol = -1; sortAsc = true;
+
+    // Active tab
+    document.querySelectorAll('.sheet-tab').forEach(t => {
+      t.classList.toggle('active', t.textContent === name);
+    });
+
+    // Filter column dropdown
+    filterCol.innerHTML = '<option value="">All columns</option>';
+    headers.forEach(h => {
+      const opt = document.createElement('option');
+      opt.value = h; opt.textContent = h;
+      filterCol.appendChild(opt);
+    });
+
+    // Max demand for bars
+    const demIdx = headers.findIndex(h => h.toLowerCase().includes('demand'));
+    if (demIdx >= 0) {
+      maxDemand = Math.max(...currentData.map(r => Number(Object.values(r)[demIdx]) || 0), 1);
+    }
+
+    updateStats(currentData);
+    renderTable(currentData);
+    renderChart(currentData);
+    renderBGTable(currentData);
+
+    statsBar.classList.add('visible');
+    controls.classList.add('visible');
+    tableWrapper.classList.add('visible');
+    document.getElementById('chart-wrapper').classList.add('visible');
+    document.getElementById('bg-table-wrapper').classList.add('visible');
+    searchInput.value = '';
+  }
+
+  function updateStats(data) {
+    document.getElementById('stat-rows').textContent = data.length;
+    const skillIdx = headers.findIndex(h => h.toLowerCase().includes('skill'));
+    const demIdx   = headers.findIndex(h => h.toLowerCase().includes('demand'));
+    const hcIdx    = headers.findIndex(h => h.toLowerCase().toLowerCase().includes('hc') || h.toLowerCase() === 'hc');
+
+    if (skillIdx >= 0) {
+      const unique = new Set(data.map(r => Object.values(r)[skillIdx])).size;
+      document.getElementById('stat-skills').textContent = unique;
+    } else { document.getElementById('stat-skills').textContent = '—'; }
+
+    if (demIdx >= 0) {
+      const total = data.reduce((s, r) => s + (Number(Object.values(r)[demIdx]) || 0), 0);
+      document.getElementById('stat-demands').textContent = total.toLocaleString();
+    } else { document.getElementById('stat-demands').textContent = '—'; }
+
+    if (hcIdx >= 0) {
+      const total = data.reduce((s, r) => s + (Number(Object.values(r)[hcIdx]) || 0), 0);
+      document.getElementById('stat-hc').textContent = total.toLocaleString();
+    } else { document.getElementById('stat-hc').textContent = '—'; }
+  }
+
+  function getBadgeClass(val) {
+    const v = String(val).toLowerCase();
+    if (v.includes('oracle'))  return 'badge-oracle';
+    if (v.includes('sap'))     return 'badge-sap';
+    if (v.includes('workday')) return 'badge-workday';
+    if (v.includes('function')) return 'badge-func';
+    return 'badge-other';
+  }
+
+  function renderTable(data) {
+    document.getElementById('row-count').textContent = `${data.length} row${data.length !== 1 ? 's' : ''}`;
+    if (!data.length) {
+      tableContainer.innerHTML = '<div class="empty-state">No matching rows found</div>';
+      return;
+    }
+
+    const demIdx   = headers.findIndex(h => h.toLowerCase().includes('demand'));
+    const hcIdx    = headers.findIndex(h => h.toLowerCase() === 'hc');
+    const skillIdx = headers.findIndex(h => h.toLowerCase().includes('skill'));
+
+    let html = '<table><thead><tr>';
+    headers.forEach((h, i) => {
+      const arrow = sortCol === i ? (sortAsc ? '▲' : '▼') : '↕';
+      html += `<th class="${sortCol===i?'sorted':''}" data-col="${i}">${h} <span class="sort-arrow">${arrow}</span></th>`;
+    });
+    html += '</tr></thead><tbody>';
+
+    data.forEach(row => {
+      html += '<tr>';
+      const vals = Object.values(row);
+      vals.forEach((val, i) => {
+        if (i === skillIdx) {
+          html += `<td class="skill-badge"><span class="badge ${getBadgeClass(val)}">${val}</span></td>`;
+        } else if (i === demIdx) {
+          const pct = Math.min(100, Math.round((Number(val)||0) / maxDemand * 100));
+          html += `<td class="num"><div class="demand-bar"><span>${Number(val).toLocaleString()}</span><div class="demand-bar-track"><div class="demand-bar-fill" style="width:${pct}%"></div></div></div></td>`;
+        } else if (i === hcIdx) {
+          html += `<td class="num" style="font-family:'DM Mono',monospace">${Number(val).toLocaleString()}</td>`;
+        } else {
+          html += `<td>${val}</td>`;
+        }
+      });
+      html += '</tr>';
+    });
+
+    html += '</tbody></table>';
+    tableContainer.innerHTML = html;
+
+    // Sort click
+    tableContainer.querySelectorAll('thead th').forEach(th => {
+      th.addEventListener('click', () => {
+        const col = parseInt(th.dataset.col);
+        if (sortCol === col) sortAsc = !sortAsc;
+        else { sortCol = col; sortAsc = true; }
+        applyFilters();
+      });
+    });
+  }
+
+  function applyFilters() {
+    const query = searchInput.value.toLowerCase();
+    const col = filterCol.value;
+
+    let filtered = currentData.filter(row => {
+      const vals = Object.values(row);
+      if (col) {
+        const idx = headers.indexOf(col);
+        return idx >= 0 && String(vals[idx]).toLowerCase().includes(query);
+      }
+      return vals.some(v => String(v).toLowerCase().includes(query));
+    });
+
+    if (sortCol >= 0) {
+      filtered = filtered.slice().sort((a, b) => {
+        const av = Object.values(a)[sortCol];
+        const bv = Object.values(b)[sortCol];
+        const an = parseFloat(av), bn = parseFloat(bv);
+        if (!isNaN(an) && !isNaN(bn)) return sortAsc ? an - bn : bn - an;
+        return sortAsc ? String(av).localeCompare(String(bv)) : String(bv).localeCompare(String(av));
+      });
+    }
+
+    updateStats(filtered);
+    renderTable(filtered);
+    renderChart(filtered);
+    renderBGTable(filtered);
+  }
+
+  function renderChart(data) {
+    const periodIdx = headers.findIndex(h => h.toLowerCase().includes('period'));
+    const demIdx    = headers.findIndex(h => h.toLowerCase().includes('demand'));
+    const hcIdx     = headers.findIndex(h => h.toLowerCase() === 'hc');
+
+    if (periodIdx < 0 || (demIdx < 0 && hcIdx < 0)) return;
+
+    // Aggregate by period: sum demands and HC
+    const periodOrder = ["Apr'26", "May'26", "Jun'26", "Jul'26", "After Jul'26", "Others"];
+    const periodMap = {};
+    data.forEach(row => {
+      const vals = Object.values(row);
+      const period = String(vals[periodIdx]);
+      if (!periodMap[period]) periodMap[period] = { demands: 0, hc: 0 };
+      if (demIdx >= 0) periodMap[period].demands += Number(vals[demIdx]) || 0;
+      if (hcIdx  >= 0) periodMap[period].hc      += Number(vals[hcIdx])  || 0;
+    });
+
+    // Sort periods
+    const allPeriods = Object.keys(periodMap);
+    const labels = [
+      ...periodOrder.filter(p => allPeriods.includes(p)),
+      ...allPeriods.filter(p => !periodOrder.includes(p)).sort()
+    ];
+
+    const demandsData = labels.map(p => periodMap[p].demands);
+    const hcData      = labels.map(p => periodMap[p].hc);
+
+    const canvas = document.getElementById('lineChart');
+    if (lineChart) { lineChart.destroy(); lineChart = null; }
+
+    lineChart = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Demands',
+            data: demandsData,
+            borderColor: '#00d4aa',
+            backgroundColor: 'rgba(0,212,170,0.08)',
+            pointBackgroundColor: '#00d4aa',
+            pointBorderColor: '#0b0f1a',
+            pointBorderWidth: 2,
+            pointRadius: 5,
+            pointHoverRadius: 7,
+            borderWidth: 2.5,
+            fill: true,
+            tension: 0.35,
+          },
+          {
+            label: 'HC',
+            data: hcData,
+            borderColor: '#ff6b35',
+            backgroundColor: 'rgba(255,107,53,0.07)',
+            pointBackgroundColor: '#ff6b35',
+            pointBorderColor: '#0b0f1a',
+            pointBorderWidth: 2,
+            pointRadius: 5,
+            pointHoverRadius: 7,
+            borderWidth: 2.5,
+            fill: true,
+            tension: 0.35,
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: '#1a2236',
+            borderColor: '#1f2d45',
+            borderWidth: 1,
+            titleColor: '#6b7c99',
+            bodyColor: '#e8edf5',
+            titleFont: { family: 'DM Mono', size: 11 },
+            bodyFont: { family: 'DM Mono', size: 12 },
+            padding: 12,
+            callbacks: {
+              label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: 'rgba(31,45,69,0.6)', drawBorder: false },
+            ticks: {
+              color: '#6b7c99',
+              font: { family: 'DM Mono', size: 11 },
+            },
+            border: { display: false }
+          },
+          y: {
+            grid: { color: 'rgba(31,45,69,0.6)', drawBorder: false },
+            ticks: {
+              color: '#6b7c99',
+              font: { family: 'DM Mono', size: 11 },
+              callback: v => v >= 1000 ? (v/1000).toFixed(1)+'k' : v
+            },
+            border: { display: false }
+          }
+        }
+      }
+    });
+  }
+
+  function renderBGTable(data) {
+    const skillIdx = headers.findIndex(h => h.toLowerCase().includes('skill'));
+    const demIdx   = headers.findIndex(h => h.toLowerCase().includes('demand'));
+    const hcIdx    = headers.findIndex(h => h.toLowerCase() === 'hc');
+    const container = document.getElementById('bg-table-container');
+
+    if (skillIdx < 0 || !data.length) {
+      container.innerHTML = '<div class="empty-state">No skill BG data found</div>';
+      return;
+    }
+
+    // Aggregate by Skill BG
+    const bgMap = {};
+    data.forEach(row => {
+      const vals = Object.values(row);
+      const bg = String(vals[skillIdx]);
+      if (!bgMap[bg]) bgMap[bg] = { demands: 0, hc: 0 };
+      if (demIdx >= 0) bgMap[bg].demands += Number(vals[demIdx]) || 0;
+      if (hcIdx  >= 0) bgMap[bg].hc      += Number(vals[hcIdx])  || 0;
+    });
+
+    const bgs = Object.keys(bgMap).sort();
+    const maxD  = Math.max(...bgs.map(b => bgMap[b].demands), 1);
+    const maxHC = Math.max(...bgs.map(b => bgMap[b].hc), 1);
+    const totalD  = bgs.reduce((s, b) => s + bgMap[b].demands, 0);
+    const totalHC = bgs.reduce((s, b) => s + bgMap[b].hc, 0);
+
+    document.getElementById('bg-row-count').textContent = `${bgs.length} group${bgs.length !== 1 ? 's' : ''}`;
+
+    let html = `<table><thead><tr>
+      <th>Skill BG</th>
+      <th style="text-align:right">Total Demands</th>
+      <th style="text-align:right">Total HC</th>
+      <th style="text-align:right">Gap (HC − Demand)</th>
+      <th style="text-align:right">Demand %</th>
+    </tr></thead><tbody>`;
+
+    bgs.forEach(bg => {
+      const { demands, hc } = bgMap[bg];
+      const gap = hc - demands;
+      const demPct = totalD > 0 ? Math.round(demands / totalD * 100) : 0;
+      const hcPct  = totalHC > 0 ? Math.round(hc / totalHC * 100) : 0;
+      const dBar   = Math.round(demands / maxD * 100);
+      const hcBar  = Math.round(hc / maxHC * 100);
+      const gapCls = gap >= 0 ? 'gap-pos' : 'gap-neg';
+      const gapTxt = (gap >= 0 ? '+' : '') + gap.toLocaleString();
+
+      html += `<tr>
+        <td><span class="badge ${getBadgeClass(bg)}">${bg}</span></td>
+        <td class="num">
+          <div class="pct-bar-wrap">
+            <span>${demands.toLocaleString()}</span>
+            <div class="pct-bar-track"><div class="pct-bar-fill-d" style="width:${dBar}%"></div></div>
+          </div>
+        </td>
+        <td class="num">
+          <div class="pct-bar-wrap">
+            <span>${hc.toLocaleString()}</span>
+            <div class="pct-bar-track"><div class="pct-bar-fill-hc" style="width:${hcBar}%"></div></div>
+          </div>
+        </td>
+        <td class="num"><span class="gap-badge ${gapCls}">${gapTxt}</span></td>
+        <td class="num" style="font-family:'DM Mono',monospace;color:var(--text-muted)">${demPct}%</td>
+      </tr>`;
+    });
+
+    // Totals row
+    const totalGap = totalHC - totalD;
+    const totalGapCls = totalGap >= 0 ? 'gap-pos' : 'gap-neg';
+    html += `<tr style="border-top:2px solid var(--border);background:var(--surface2)">
+      <td style="font-weight:700;font-size:0.78rem;letter-spacing:0.05em;color:var(--text-muted)">TOTAL</td>
+      <td class="num" style="font-weight:700;font-family:'DM Mono',monospace">${totalD.toLocaleString()}</td>
+      <td class="num" style="font-weight:700;font-family:'DM Mono',monospace">${totalHC.toLocaleString()}</td>
+      <td class="num"><span class="gap-badge ${totalGapCls}">${(totalGap >= 0 ? '+' : '') + totalGap.toLocaleString()}</span></td>
+      <td class="num" style="font-family:'DM Mono',monospace;color:var(--text-muted)">100%</td>
+    </tr>`;
+
+    html += '</tbody></table>';
+    container.innerHTML = html;
+  }
+
+  searchInput.addEventListener('input', applyFilters);
+  filterCol.addEventListener('change', applyFilters);
+</script>
+</body>
+</html>
